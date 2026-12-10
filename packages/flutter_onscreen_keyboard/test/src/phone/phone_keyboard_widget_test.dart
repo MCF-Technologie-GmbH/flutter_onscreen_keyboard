@@ -197,6 +197,8 @@ void main() {
     focusNode.requestFocus();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 190));
+    // The field is checked one frame after the keyboard stands still.
+    await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
 
@@ -240,8 +242,10 @@ void main() {
 
       focusNode.requestFocus();
       // Reduced motion: no slide-in and no scroll animation, so a few frames
-      // run the zero-length timer and the post-frame scroll.
+      // run the zero-length timer, the frame after the keyboard stands
+      // still and the post-frame scroll.
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump(const Duration(milliseconds: 1));
 
@@ -395,6 +399,94 @@ void main() {
       expect(keyboard(tester).top, greaterThan(clearedTop - 60));
       expect(tester.takeException(), isNull);
     });
+  });
+
+  // Nightly 2026-12-10 (tapx-main-frontend): the HMI's AI assistant keeps its
+  // question field above the keyboard itself, by making room for the area
+  // the keyboard covers. On a slow HMI the first frame after the tap took
+  // longer than the keyboard's opening animation; the keyboard then checked
+  // the field before it had even moved in, found it covered and jumped above
+  // it. The panel made room for the jumped keyboard too and pushed its
+  // question field out of reach.
+  group('a field whose page makes room for the overlay keyboard', () {
+    Future<void> pumpRoomMakingPage(
+      WidgetTester tester, {
+      required bool late,
+    }) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1080, 1920);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnscreenKeyboard(
+            presentation: OnscreenKeyboardPresentation.overlay,
+            overlayDragEnabled: true,
+            suggestionBarHeight: 56,
+            child: _RoomForKeyboard(
+              late: late,
+              builder: (context, covered) {
+                return Scaffold(
+                  body: Padding(
+                    // The page reserves what the keyboard covers, so its
+                    // field fixed at the bottom moves above the keyboard.
+                    padding: EdgeInsets.only(
+                      bottom: covered.isEmpty ? 0 : 1920 - covered.top,
+                    ),
+                    child: const Column(
+                      children: [
+                        Expanded(child: SizedBox.expand()),
+                        OnscreenKeyboardTextField(
+                          key: ValueKey('room-field'),
+                        ),
+                        SizedBox(height: 40),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+    }
+
+    Rect field(WidgetTester tester) =>
+        tester.getRect(find.byKey(const ValueKey('room-field')));
+    Rect keyboard(WidgetTester tester) =>
+        tester.getRect(find.byType(RawOnscreenKeyboard));
+
+    for (final late in const [false, true]) {
+      for (final firstFrame in const [16, 120, 200, 400]) {
+        testWidgets('the keyboard stays at its place when the first frame '
+            'after the tap takes $firstFrame ms (page makes room '
+            '${late ? 'one frame late' : 'in the same frame'})', (
+          tester,
+        ) async {
+          await pumpRoomMakingPage(tester, late: late);
+          await tester.tap(find.byKey(const ValueKey('room-field')));
+          await tester.pump(Duration(milliseconds: firstFrame));
+          for (var i = 0; i < 40; i++) {
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await tester.pumpAndSettle();
+
+          expect(
+            keyboard(tester).bottom,
+            closeTo(1920, 12),
+            reason:
+                'the keyboard stays at the bottom, where the operator '
+                'keeps it',
+          );
+          expect(
+            field(tester).bottom,
+            lessThanOrEqualTo(keyboard(tester).top),
+            reason: 'the page moved its field above the keyboard',
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
   });
 
   testWidgets('overlay transition retargets without resizing the application', (
@@ -641,6 +733,8 @@ void main() {
     focusNode.requestFocus();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 190));
+    // The field is checked one frame after the keyboard stands still.
+    await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 180));
 
@@ -1775,4 +1869,32 @@ class _LowConfidenceLanguageModel extends _StaticLanguageModel {
     OnscreenKeyboardSuggestion(word: 'hello', score: 4, confidence: .4),
     OnscreenKeyboardSuggestion(word: 'help', score: 3.95, confidence: .38),
   ];
+}
+
+/// Hands the area the keyboard covers to [builder]: in the same frame, or
+/// [late] by one frame, as a page that measures its own place after layout.
+class _RoomForKeyboard extends StatefulWidget {
+  const _RoomForKeyboard({required this.late, required this.builder});
+
+  final bool late;
+  final Widget Function(BuildContext context, Rect covered) builder;
+
+  @override
+  State<_RoomForKeyboard> createState() => _RoomForKeyboardState();
+}
+
+class _RoomForKeyboardState extends State<_RoomForKeyboard> {
+  Rect _covered = Rect.zero;
+
+  @override
+  Widget build(BuildContext context) {
+    final covered = OnscreenKeyboardObscuredArea.of(context);
+    if (!widget.late) return widget.builder(context, covered);
+    if (covered != _covered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => _covered = covered);
+      });
+    }
+    return widget.builder(context, _covered);
+  }
 }

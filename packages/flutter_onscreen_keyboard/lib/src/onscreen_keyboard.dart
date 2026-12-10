@@ -1102,6 +1102,10 @@ class _OnscreenKeyboardState extends State<OnscreenKeyboard>
   bool _visible = false;
   Timer? _focusVisibilityTimer;
 
+  /// Whether the docked or overlay panel has reached the place its opening
+  /// or closing animation moves it to, as of its last build.
+  bool _panelSettled = true;
+
   @override
   bool get isVisible => widget.enabled && _visible;
 
@@ -1213,11 +1217,40 @@ class _OnscreenKeyboardState extends State<OnscreenKeyboard>
       reducedMotion ? Duration.zero : const Duration(milliseconds: 190),
       () {
         _focusVisibilityTimer = null;
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => unawaited(_scrollFieldVisible(field, reducedMotion)),
+        _whenPanelSettled(
+          () => unawaited(_scrollFieldVisible(field, reducedMotion)),
         );
       },
     );
+  }
+
+  /// Runs [check] once the panel stands where it is going, plus one frame.
+  ///
+  /// The timer above only says the opening animation should be over. On a
+  /// slow screen the first frame after the tap can take longer than the
+  /// whole animation: the field was then checked against the keyboard's
+  /// final place before the keyboard had moved in, and before a page that
+  /// makes room for the keyboard had moved its field above it. The keyboard
+  /// found the field covered and jumped above it (tapx-main-frontend nightly
+  /// 2026-12-10). The extra frame lets a page that measures its own place
+  /// after layout make room first.
+  void _whenPanelSettled(VoidCallback check) {
+    var settledFrames = 0;
+    void afterFrame(Duration _) {
+      if (!mounted || !_visible) return;
+      settledFrames = _panelSettled ? settledFrames + 1 : 0;
+      if (settledFrames >= 2) {
+        check();
+        return;
+      }
+      WidgetsBinding.instance
+        ..addPostFrameCallback(afterFrame)
+        ..scheduleFrame();
+    }
+
+    WidgetsBinding.instance
+      ..addPostFrameCallback(afterFrame)
+      ..scheduleFrame();
   }
 
   Future<void> _scrollFieldVisible(
@@ -1995,37 +2028,40 @@ class _OnscreenKeyboardState extends State<OnscreenKeyboard>
       child: Builder(
         builder: (context) => _buildDockedPanel(context, resolvedLayout),
       ),
-      builder: (context, inset, panel) => Stack(
-        key: _phoneSurfaceKey,
-        fit: StackFit.expand,
-        children: [
-          MediaQuery(
-            data: media,
-            child: Padding(
-              padding: EdgeInsets.only(bottom: inset),
-              child: OnscreenKeyboardObscuredArea(
-                rect: Rect.zero,
-                child: widget.child,
-              ),
-            ),
-          ),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: ClipRect(
-              child: SizedBox(
-                width: double.infinity,
-                height: inset,
-                child: OverflowBox(
-                  alignment: Alignment.topCenter,
-                  minHeight: targetHeight,
-                  maxHeight: targetHeight,
-                  child: panel,
+      builder: (context, inset, panel) {
+        _panelSettled = inset == (keyboardVisible ? targetHeight : 0);
+        return Stack(
+          key: _phoneSurfaceKey,
+          fit: StackFit.expand,
+          children: [
+            MediaQuery(
+              data: media,
+              child: Padding(
+                padding: EdgeInsets.only(bottom: inset),
+                child: OnscreenKeyboardObscuredArea(
+                  rect: Rect.zero,
+                  child: widget.child,
                 ),
               ),
             ),
-          ),
-        ],
-      ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: ClipRect(
+                child: SizedBox(
+                  width: double.infinity,
+                  height: inset,
+                  child: OverflowBox(
+                    alignment: Alignment.topCenter,
+                    minHeight: targetHeight,
+                    maxHeight: targetHeight,
+                    child: panel,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -2153,6 +2189,7 @@ class _OnscreenKeyboardState extends State<OnscreenKeyboard>
       ),
       builder: (context, progress, panel) => LayoutBuilder(
         builder: (context, constraints) {
+          _panelSettled = progress == (keyboardVisible ? 1 : 0);
           final translation =
               restingTranslation +
               (targetHeight - restingTranslation) * (1 - progress);
