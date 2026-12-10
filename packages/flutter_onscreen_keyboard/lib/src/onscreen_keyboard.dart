@@ -1288,7 +1288,21 @@ class _OnscreenKeyboardState extends State<OnscreenKeyboard>
             panelHeight,
             _overlayVerticalPosition,
           );
-          final overlap = fieldBottom - (keyboardTop - _fieldClearance);
+          // Never past the top of the field's own list: what stands above
+          // the list (tabs, a header) would hide it. A field that does not
+          // fit this way is uncovered by moving the keyboard below.
+          final viewport = scrollable.context.findRenderObject();
+          final fieldTop = renderObject
+              .localToGlobal(Offset.zero, ancestor: surface)
+              .dy;
+          final roomAbove = viewport is RenderBox && viewport.attached
+              ? fieldTop -
+                    viewport.localToGlobal(Offset.zero, ancestor: surface).dy
+              : double.infinity;
+          final overlap = math.min(
+            fieldBottom - (keyboardTop - _fieldClearance),
+            roomAbove,
+          );
           if (overlap > 0) {
             final target = (scrollable.position.pixels + overlap).clamp(
               scrollable.position.minScrollExtent,

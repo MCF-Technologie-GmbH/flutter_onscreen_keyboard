@@ -210,6 +210,71 @@ void main() {
   });
 
   testWidgets(
+    'overlay keyboard never scrolls a field past the top of its own list',
+    (tester) async {
+      // A short list at the bottom of the page whose first entry is the
+      // field (the Test Editor's settings under their tabs): scrolling the
+      // field above the keyboard would push it out of its list, under what
+      // stands above the list (tapx-main-frontend nightly 2026-12-10).
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final focusNode = FocusNode();
+      addTearDown(focusNode.dispose);
+      const listKey = ValueKey('short-list');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnscreenKeyboard(
+            presentation: OnscreenKeyboardPresentation.overlay,
+            child: Scaffold(
+              body: Column(
+                children: [
+                  const Expanded(child: SizedBox.expand()),
+                  SizedBox(
+                    height: 120,
+                    child: SingleChildScrollView(
+                      key: listKey,
+                      child: Column(
+                        children: [
+                          OnscreenKeyboardTextField(focusNode: focusNode),
+                          const SizedBox(height: 700),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      focusNode.requestFocus();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 190));
+      await tester.pump();
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      final field = tester.getRect(find.byType(OnscreenKeyboardTextField));
+      final list = tester.getRect(find.byKey(listKey));
+      final keyboard = tester.getRect(find.byType(RawOnscreenKeyboard));
+      expect(
+        field.top,
+        greaterThanOrEqualTo(list.top),
+        reason: 'the field $field must stay inside its list $list',
+      );
+      expect(
+        field.bottom <= keyboard.top || field.top >= keyboard.bottom,
+        isTrue,
+        reason: 'the keyboard $keyboard must not cover the field $field',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'overlay keyboard jumps a covered field above its panel with reduced '
     'motion (tapx-main-frontend#4223)',
     (tester) async {
