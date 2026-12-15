@@ -1476,6 +1476,36 @@ void main() {
     expect(backspace.dy, closeTo(confirm.dy, 1));
   });
 
+  for (final separator in ['.', ',']) {
+    testWidgets(
+      'the signed decimal keypad shows and types the field separator '
+      "'$separator' (#4816)",
+      (tester) async {
+        final controller = TextEditingController(text: '1')
+          ..selection = const TextSelection.collapsed(offset: 1);
+        await _pumpKeyboard(
+          tester,
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(
+            decimal: true,
+            signed: true,
+          ),
+          decimalSeparator: separator,
+        );
+
+        final other = separator == '.' ? ',' : '.';
+        expect(find.text(separator), findsOneWidget);
+        expect(find.text(other), findsNothing);
+
+        await tester.tap(find.text(separator));
+        await tester.pump();
+        await tester.tap(find.text('5'));
+        await tester.pump();
+        expect(controller.text, '1${separator}5');
+      },
+    );
+  }
+
   for (final offersInfinity in [false, true]) {
     testWidgets(
       'long-pressing 0 on the signed decimal keypad '
@@ -1803,6 +1833,7 @@ Future<void> _pumpKeyboard(
   int? maxLines = 1,
   bool swipeTypingEnabled = true,
   bool offersInfinity = false,
+  String decimalSeparator = '.',
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -1820,6 +1851,7 @@ Future<void> _pumpKeyboard(
             minLines: minLines,
             maxLines: maxLines,
             onscreenKeyboardOffersInfinity: offersInfinity,
+            onscreenKeyboardDecimalSeparator: decimalSeparator,
           ),
         ),
       ),

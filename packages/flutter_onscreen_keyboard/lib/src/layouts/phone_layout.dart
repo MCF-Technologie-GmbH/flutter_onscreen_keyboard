@@ -208,7 +208,9 @@ class PhoneKeyboardLayout extends KeyboardLayout {
                 ? const ['0', onscreenKeyboardInfinity]
                 : const [],
           ),
-          const OnscreenKeyboardKey.text(primary: '.'),
+          OnscreenKeyboardKey.text(
+            primary: fieldConfiguration?.decimalSeparator ?? '.',
+          ),
         ],
       ),
       KeyboardRow(
