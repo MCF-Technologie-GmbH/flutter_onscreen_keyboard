@@ -62,6 +62,7 @@ class OnscreenKeyboardFieldConfiguration {
     required this.learningEnabled,
     required this.formatterRestricted,
     this.offersInfinity = false,
+    this.decimalSeparator = '.',
   });
 
   factory OnscreenKeyboardFieldConfiguration.fromFlutter({
@@ -75,6 +76,7 @@ class OnscreenKeyboardFieldConfiguration {
     bool learningEnabled = true,
     List<TextInputFormatter>? inputFormatters,
     bool offersInfinity = false,
+    String decimalSeparator = '.',
   }) {
     final multiline = maxLines != 1 || keyboardType == TextInputType.multiline;
     final kind = switch (keyboardType) {
@@ -102,6 +104,7 @@ class OnscreenKeyboardFieldConfiguration {
       learningEnabled: learningEnabled,
       formatterRestricted: inputFormatters?.isNotEmpty ?? false,
       offersInfinity: offersInfinity,
+      decimalSeparator: decimalSeparator,
     );
   }
 
@@ -118,6 +121,11 @@ class OnscreenKeyboardFieldConfiguration {
   /// Whether the signed decimal number pad offers [onscreenKeyboardInfinity]
   /// as a long-press choice on its `0` key. Off by default.
   final bool offersInfinity;
+
+  /// The decimal key of the signed decimal number pad: its label and the
+  /// text it inserts. The app passes the separator its number display uses
+  /// (for example ',' in German). Defaults to '.'.
+  final String decimalSeparator;
 
   bool get isLanguageInput =>
       inputKind == OnscreenKeyboardInputKind.text ||

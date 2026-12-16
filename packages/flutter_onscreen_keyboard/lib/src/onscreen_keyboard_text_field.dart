@@ -36,6 +36,7 @@ class OnscreenKeyboardTextField extends StatefulWidget {
     this.onscreenKeyboardMode,
     this.onscreenKeyboardLearningEnabled = true,
     this.onscreenKeyboardOffersInfinity = false,
+    this.onscreenKeyboardDecimalSeparator = '.',
     this.groupId = EditableText,
     this.controller,
     this.focusNode,
@@ -143,6 +144,10 @@ class OnscreenKeyboardTextField extends StatefulWidget {
   /// ([onscreenKeyboardInfinity]) when the `0` key is long-pressed. The
   /// inserted text passes through [inputFormatters] like any other key.
   final bool onscreenKeyboardOffersInfinity;
+
+  /// The label and text of the signed decimal number pad's decimal key, for
+  /// example ',' when the app shows numbers in German. Defaults to '.'.
+  final String onscreenKeyboardDecimalSeparator;
 
   /// The configuration for the magnifier of this text field.
   ///
@@ -797,6 +802,7 @@ class _OnscreenKeyboardTextFieldState extends State<OnscreenKeyboardTextField>
         autocorrect: widget.autocorrect ?? true,
         learningEnabled: widget.onscreenKeyboardLearningEnabled,
         offersInfinity: widget.onscreenKeyboardOffersInfinity,
+        decimalSeparator: widget.onscreenKeyboardDecimalSeparator,
         inputFormatters: widget.inputFormatters,
       );
 

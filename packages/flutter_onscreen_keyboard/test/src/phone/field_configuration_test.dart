@@ -45,6 +45,31 @@ void main() {
     );
   });
 
+  test('the signed number pad decimal key follows the field separator', () {
+    String decimalKey([String separator = '.']) {
+      final field = OnscreenKeyboardFieldConfiguration.fromFlutter(
+        keyboardType: const TextInputType.numberWithOptions(
+          signed: true,
+          decimal: true,
+        ),
+        decimalSeparator: separator,
+      );
+      final keys = PhoneKeyboardLayout(
+        fieldConfiguration: field,
+      ).modes['numbers']!.rows.expand((row) => row.keys).whereType<TextKey>();
+      return keys
+          .singleWhere((key) => key.primary == '.' || key.primary == ',')
+          .primary;
+    }
+
+    expect(decimalKey(), '.');
+    expect(decimalKey(','), ',');
+    expect(
+      OnscreenKeyboardFieldConfiguration.fromFlutter().decimalSeparator,
+      '.',
+    );
+  });
+
   test('suppresses language behavior for sensitive and restricted fields', () {
     final password = OnscreenKeyboardFieldConfiguration.fromFlutter(
       obscureText: true,
